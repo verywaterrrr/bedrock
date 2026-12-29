@@ -1,0 +1,18 @@
+import fs from 'node:fs/promises';import {randomUUID} from 'node:crypto';
+import {normalizePage} from '../web/workspace-pages.js';import {lessonIdentity,annotateLesson} from './lesson-groups.js';
+export class PageOpening{
+ constructor(w,{timeout=20000}={}){this.w=w;this.timeout=timeout;this.clients=new Map();this.pending=new Map();}
+ connect(id,send,{secondary=false}={}){if(typeof id!=='string'||!id||id.length>100)throw Error('Invalid UI client');const client={id,send,secondary,connected:Date.now()};this.clients.set(id,client);return()=>{if(this.clients.get(id)===client)this.clients.delete(id);};}
+ async resolve(args){let pages;if(args.pages){if(!Array.isArray(args.pages))throw Error('Pages must be an array');pages=args.pages;}else if(args.paths){if(!Array.isArray(args.paths))throw Error('Paths must be an array');pages=args.paths.map(path=>({kind:'file',path}));}else{
+  let course=String(args.course||'').trim();const courses=[...new Set(this.w.list().map(f=>f.course))];if(course&&!courses.includes(course)){const candidates=courses.filter(c=>c.toLowerCase().startsWith(course.toLowerCase()));if(candidates.length!==1)throw Error('Specify one course code');course=candidates[0];}
+  if(args.chapter!==undefined&&(!Number.isInteger(args.chapter)||args.chapter<1||args.chapter>99))throw Error('Invalid chapter number');
+  if(!course&&!args.q)throw Error('Specify course/chapter, a search query or file paths');
+  const recordings=this.w.records?.('recording')||[];const files=this.w.search({course,q:args.q||''}).filter(f=>args.chapter===undefined||lessonIdentity(annotateLesson(f,recordings)).chapters.includes(args.chapter));pages=files.map(f=>({kind:'file',path:f.path}));
+ }
+ if(!pages.length)throw Error('No matching pages found');if(pages.length>60)throw Error('More than 60 matches. Narrow the course or topic.');
+ const unique=new Map();for(const input of pages){const p=normalizePage(input);if(p.kind==='file'){const absolute=await this.w.resolve(p.path);if(!(await fs.stat(absolute)).isFile())throw Error('Page is not a file');}unique.set(p.key,p);}return [...unique.values()];
+ }
+ async open(args={}){const pages=await this.resolve(args),client=args.clientId?this.clients.get(args.clientId):[...this.clients.values()].sort((a,b)=>Number(a.secondary)-Number(b.secondary)||b.connected-a.connected)[0];if(!client)throw Error('Keep a Bedrock window open and retry.');const id=randomUUID();return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{this.pending.delete(id);reject(Error('Bedrock did not confirm opening the pages. Retry in the app.'));},this.timeout);this.pending.set(id,{clientId:client.id,pages,timer,resolve,reject});try{client.send({id,pages,clientId:client.id});}catch(e){clearTimeout(timer);this.pending.delete(id);reject(e);}});}
+ acknowledge({id,clientId,paths=[],keys=[],error}){const pending=this.pending.get(id);if(!pending||pending.clientId!==clientId)throw Error('Page-opening request is not available for this window');if(!Array.isArray(paths)||!Array.isArray(keys))throw Error('Invalid page acknowledgement');clearTimeout(pending.timer);this.pending.delete(id);const opened=pending.pages.filter(p=>keys.includes(p.key)||p.kind==='file'&&paths.includes(p.path));if(error||opened.length!==pending.pages.length){pending.reject(Error(error||'Only some pages opened; retry in the app.'));return {accepted:true,opened:opened.length};}pending.resolve({opened:true,pages:opened,requestId:id});return {accepted:true,opened:opened.length};}
+ close(){for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error('Bedrock is restarting'));}this.pending.clear();}
+}

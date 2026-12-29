@@ -1,0 +1,9 @@
+let database;
+function open(){return database||=new Promise((resolve,reject)=>{const request=indexedDB.open('bedrock-recording-audio',1);request.onupgradeneeded=()=>{request.result.createObjectStore('chunks',{keyPath:'key'});request.result.createObjectStore('sessions',{keyPath:'id'});};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(Error('Could not open local recording recovery storage'));});}
+async function transaction(store,mode,work){const db=await open();return new Promise((resolve,reject)=>{const tx=db.transaction(store,mode);let value;work(tx.objectStore(store),result=>value=result);tx.oncomplete=()=>resolve(value);tx.onerror=()=>reject(tx.error||Error('Local recording storage failed'));tx.onabort=()=>reject(tx.error||Error('Local recording storage interrupted'));});}
+export const saveChunk=(id,sequence,blob)=>transaction('chunks','readwrite',s=>s.put({key:id+':'+sequence,id,sequence,blob}));
+export const saveSession=value=>transaction('sessions','readwrite',s=>s.put(value));
+export const savedSessions=()=>transaction('sessions','readonly',(s,done)=>{s.getAll().onsuccess=e=>done(e.target.result);});
+export const savedChunks=id=>transaction('chunks','readonly',(s,done)=>{s.getAll().onsuccess=e=>done(e.target.result.filter(c=>c.id===id).sort((a,b)=>a.sequence-b.sequence));});
+export async function clearSession(id){await transaction('chunks','readwrite',s=>{s.openCursor().onsuccess=e=>{const cursor=e.target.result;if(cursor){if(cursor.value.id===id)cursor.delete();cursor.continue();}};});await transaction('sessions','readwrite',s=>s.delete(id));}
+export async function uploadChunk(id,sequence,blob){const response=await fetch('/api/recording-chunk?'+new URLSearchParams({id,sequence}),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob,signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error((await response.json()).error||'Audio upload failed');}

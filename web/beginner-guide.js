@@ -1,0 +1,20 @@
+export const guideSteps=[
+ {id:'backup',target:'#workspaceBackup',title:'Keep a backup',text:'Your workspace is stored on this computer. Use Create backup regularly and keep the backup in a separate safe location so you can restore your files and local records if needed.'},
+ {id:'consent',target:'#aiConsentToggle',title:'Review AI data sharing',text:'Read the AI data-sharing information above. If you agree, select Accept AI data sharing. Your permission is required before sending material to the AI service.'},
+ {id:'canvas',target:'#browserLogin',title:'Sign in to Canvas',text:'To bring your course files and assignments into Bedrock, select Sign in with browser and complete your school sign-in. Return to this window afterwards.'},
+ {id:'courses',target:'#discoverCourses',title:'Choose your courses',text:'Select Choose Canvas courses after signing in. For each course you want, choose Create automatically or an existing course folder. Leave other courses set to Do not sync.'},
+ {id:'sync',target:'input[name="enabled"]',title:'Choose automatic sync',text:'Turn on daily Canvas sync if you want automatic updates. You can also choose automatic Canvas sign-in above. Your computer needs to be awake and online for scheduled checks.'},
+ {id:'save',target:'#canvasSettingsSave',title:'Save your settings',text:'Select Save settings to keep your course and sync choices. Save and sync now also starts an immediate Canvas sync.'},
+ {id:'email',target:'#emailSettings',title:'Optional email settings',text:'Connect Gmail below to review calendar suggestions from email, and save email settings separately. Gmail and Outlook require OAuth setup.'},
+ {id:'chat',target:'#aiAccount',title:'Meet your AI study assistant',text:'Open Chat at the top right when it is collapsed. Choose Set up AI to connect Codex or your preferred provider. Direct connections need no Bedrock account. Review AI sharing in Settings before attaching materials.'}
+];
+export const guideStep=id=>guideSteps.find(step=>step.id===id);
+export function startBeginnerGuide({openChat,onStop}={}){
+ document.querySelector('.beginner-guide')?.remove();document.querySelectorAll('.guide-highlight').forEach(el=>el.classList.remove('guide-highlight'));let index=0,active=true;const modal=document.getElementById('modal'),body=document.getElementById('modalBody');
+ const panel=document.createElement('section');panel.className='beginner-guide';panel.setAttribute('aria-label','Beginner guide');panel.setAttribute('role','region');body.prepend(panel);
+ const clear=()=>document.querySelectorAll('.guide-highlight').forEach(el=>el.classList.remove('guide-highlight'));
+ function stop(){if(!active)return;active=false;clear();panel.remove();document.body.classList.remove('guide-chat-visible');onStop?.();}
+ function show(){if(!active)return;clear();const step=guideSteps[index];if(step.id==='chat'){modal.close();openChat?.();panel.classList.add('guide-floating');document.body.append(panel);}else if(!modal.open){stop();return;}panel.innerHTML=`<div class="guide-progress">BEGINNER GUIDE · ${index+1} OF ${guideSteps.length}</div><h2>${step.title}</h2><p>${step.text}</p><div class="guide-actions"><button type="button" data-guide-skip>Close guide</button>${index&&step.id!=='chat'?'<button type="button" data-guide-back>Back</button>':''}<button type="button" class="primary" data-guide-next>${index===guideSteps.length-1?'Finish':'Next'}</button></div>`;const target=document.querySelector(step.target);if(target){target.classList.add('guide-highlight');if(step.id!=='chat')target.scrollIntoView({block:'center',behavior:'smooth'});}}
+ panel.addEventListener('click',e=>{if(e.target.closest('[data-guide-skip]'))return stop();if(e.target.closest('[data-guide-back]')){if(guideSteps[index].id==='chat')return stop();index--;show();}if(e.target.closest('[data-guide-next]')){if(index===guideSteps.length-1)return stop();index++;show();}});
+ modal.addEventListener('close',()=>{if(active&&guideSteps[index].id!=='chat')stop();},{once:true});show();return {stop};
+}

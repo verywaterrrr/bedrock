@@ -1,0 +1,1 @@
+const button=document.getElementById('choose'),error=document.getElementById('error');button.addEventListener('click',async()=>{button.disabled=true;error.textContent='';try{await window.bedrockWelcome.choose();}catch(e){error.textContent=e.message;}finally{button.disabled=false;}});

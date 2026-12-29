@@ -1,0 +1,100 @@
+{
+  "name": "bedrock-study",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "main": "src/desktop.cjs",
+  "scripts": {
+    "start": "node src/server.js",
+    "desktop": "electron .",
+    "test": "node --test tests/*.test.js tests/*.test.cjs gateway/test/*.test.js",
+    "check": "node --check src/server.js && node --check src/zoned-time.js && node --check src/calendar-time-migration.js && node --check src/ai-consent.js && node --check src/onboarding.js && node --check src/legacy-import.js && node --check src/calendar-overrides.js && node --check src/class-sync.js && node --check src/canvas.js && node --check src/google-calendar.js && node --check src/mail.js && node --check src/recordings.js && node --check src/revision-planning.js && node --check src/webwork.js && node --check src/workspace.js && node --check web/calendar.js && node --check web/calendar-deadlines.js && node --check web/calendar-suggestions.js && node --check web/calendar-week.js && node --check web/dom.js && node --check web/onboarding.js && node --check web/recordings.js && node --check web/study-habits.js && node --check src/dify-agent.js && node --check src/dify-bridge.js && node --check src/portable-backup.js && node --check src/desktop.cjs && node --check src/preload.cjs && node --check src/gateway-session.cjs && node --check src/provider-auth.cjs && node --check src/release-config.cjs && node --check src/gateway-client.js && node --check src/gateway-broker.js && node --check src/provider-broker.js && node --check src/path-containment.js && node --check src/mail-providers.js && node --check src/lesson-renderer.js && node --check scripts/backup.js && node --check scripts/restore.js && node --check web/app.js && node --check web/chat.js && node --check gateway/server.js",
+    "gateway:start": "node gateway/server.js",
+    "gateway:test": "node --test gateway/test/*.test.js",
+    "backup": "node scripts/backup.js",
+    "restore": "node scripts/restore.js",
+    "package:mac": "electron-builder --publish never --mac dmg --arm64",
+    "package:windows": "electron-builder --publish never --win nsis --x64"
+  },
+  "dependencies": {
+    "dompurify": "^3.4.17",
+    "marked": "^16.3.0",
+    "officeparser": "^8.7.1",
+    "pdfjs-dist": "^6.4.299"
+  },
+  "devDependencies": {
+    "electron": "^45.2.3",
+    "electron-builder": "^26.18.0"
+  },
+  "overrides": {
+    "minimatch": "^11.0.5",
+    "app-builder-lib": {
+      "semver": "7.8.6"
+    },
+    "tar": "8.2.3"
+  },
+  "build": {
+    "appId": "io.github.verywaterrrr.bedrock",
+    "productName": "Bedrock",
+    "asar": true,
+    "asarUnpack": [
+      "scripts/documents.py",
+      "scripts/spreadsheet.py"
+    ],
+    "directories": {
+      "output": "dist/installers",
+      "buildResources": "assets"
+    },
+    "files": [
+      "src/**/*",
+      "web/**/*",
+      "assets/**/*",
+      "prompts/**/*",
+      "scripts/documents.py",
+      "scripts/spreadsheet.py",
+      "requirements.txt",
+      "requirements-lock.txt",
+      "release-config.json"
+    ],
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "mac": {
+      "icon": "assets/bedrock.icns",
+      "category": "public.app-category.education",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "Bedrock for All ${version}"
+    },
+    "win": {
+      "icon": "assets/bedrock.iconset/icon_512x512.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "description": "A local-first study workspace with optional AI providers",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  }
+}

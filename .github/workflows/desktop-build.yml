@@ -1,0 +1,123 @@
+name: Desktop build artifacts
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-arm64:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install LibreOffice for Office preview tests
+        run: |
+          brew install --cask libreoffice-still
+          echo "/Applications/LibreOffice.app/Contents/MacOS" >> "$GITHUB_PATH"
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: python -m pip install -r requirements-dev-lock.txt
+      - run: npm test
+      - run: npm run check
+      - run: node --check src/desktop.cjs
+      - run: npm run package:mac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bedrock-for-All-macOS-arm64-installer
+          path: dist/installers/*.dmg
+          retention-days: 3
+          if-no-files-found: error
+
+  windows-x64:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install LibreOffice for Office preview tests
+        run: |
+          choco install libreoffice-still -y --no-progress
+          "$env:ProgramFiles\LibreOffice\program" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: python -m pip install -r requirements-dev-lock.txt
+      - run: npm test
+      - run: npm run check
+      - run: node --check src/desktop.cjs
+      - run: npm run package:windows
+      - name: Install and launch the Windows installer
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "dist/installers/*.exe" | Select-Object -First 1
+          if (-not $installer) { throw "NSIS installer was not produced" }
+          $installDir = Join-Path $env:RUNNER_TEMP "BedrockForAllSmoke"
+          if (Test-Path $installDir) { Remove-Item -Recurse -Force $installDir }
+          $setup = Start-Process -FilePath $installer.FullName -ArgumentList @("/S", "/D=$installDir") -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "NSIS installer exited with $($setup.ExitCode)" }
+          $app = Join-Path $installDir "Bedrock.exe"
+          if (-not (Test-Path $app)) { throw "Installed app was not found at $app" }
+          $workspace = Join-Path $env:RUNNER_TEMP "BedrockForAllSmokeWorkspace"
+          $data = Join-Path $env:RUNNER_TEMP "BedrockForAllSmokeData"
+          New-Item -ItemType Directory -Force -Path $workspace, $data | Out-Null
+          $retainedMarker = Join-Path $data "preserve-on-uninstall.txt"
+          Set-Content -Path $retainedMarker -Value "user data remains outside the app install directory"
+          $env:BEDROCK_ROOT = $workspace
+          $env:BEDROCK_DATA = $data
+          $env:BEDROCK_DESKTOP_DATA = $data
+          $env:BEDROCK_PORT = "19876"
+          $stdout = Join-Path $env:RUNNER_TEMP "bedrock-smoke.stdout.log"
+          $stderr = Join-Path $env:RUNNER_TEMP "bedrock-smoke.stderr.log"
+          $appProcess = $null
+          try {
+            $appProcess = Start-Process -FilePath $app -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            $deadline = [DateTime]::UtcNow.AddSeconds(45)
+            $health = $null
+            while ([DateTime]::UtcNow -lt $deadline) {
+              if ($appProcess.HasExited) { throw "Installed app exited with $($appProcess.ExitCode)" }
+              try {
+                $health = Invoke-RestMethod -Uri "http://127.0.0.1:19876/api/health" -TimeoutSec 2
+                if ($health.service -eq "bedrock-for-all") { break }
+                $health = $null
+              } catch { }
+              Start-Sleep -Milliseconds 500
+            }
+            if (-not $health) {
+              if (Test-Path $stderr) { Get-Content $stderr }
+              throw "Installed app did not expose its local health endpoint"
+            }
+            $bootstrap = Invoke-RestMethod -Uri "http://127.0.0.1:19876/api/bootstrap" -TimeoutSec 5
+            if ($bootstrap.root -ne $workspace) { throw "Installed app selected an unexpected workspace" }
+            if ($bootstrap.assistant -ne "needs-configuration") { throw "Unconfigured gateway readiness was reported incorrectly" }
+            Write-Host "Installed app health: $($health | ConvertTo-Json -Compress)"
+            Write-Host "Installed app bootstrap: $($bootstrap | ConvertTo-Json -Compress)"
+          } finally {
+            if ($appProcess -and -not $appProcess.HasExited) {
+              & taskkill.exe /PID $appProcess.Id /T /F | Out-Null
+            }
+          }
+          $uninstaller = Join-Path $installDir "Uninstall Bedrock.exe"
+          if (-not (Test-Path $uninstaller)) { throw "NSIS uninstaller was not installed" }
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @("/S", "_?=$installDir") -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw "NSIS uninstaller exited with $($uninstall.ExitCode)" }
+          if (Test-Path $app) { throw "Uninstaller left the application in place" }
+          if (-not (Test-Path $retainedMarker)) { throw "Uninstaller removed user data outside the install directory" }
+          Write-Host "Uninstall removed the app and retained user data."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bedrock-for-All-Windows-x64-installer
+          path: dist/installers/*.exe
+          retention-days: 3
+          if-no-files-found: error

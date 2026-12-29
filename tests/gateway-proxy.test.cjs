@@ -1,0 +1,4 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');const {gatewayProxyEnvironment}=require('../src/gateway-proxy.cjs');
+test('desktop forwards system HTTP proxy to the background gateway client',()=>{const env=gatewayProxyEnvironment('PROXY 127.0.0.1:1082; DIRECT',{});assert.equal(env.HTTPS_PROXY,'http://127.0.0.1:1082');assert.equal(env.NODE_USE_ENV_PROXY,'1');assert.match(env.NO_PROXY,/localhost/);assert.match(env.NO_PROXY,/127\.0\.0\.1/);});
+test('direct and unsupported proxy settings do not enable an unintended proxy',()=>{assert.deepEqual(gatewayProxyEnvironment('DIRECT',{}),{});assert.deepEqual(gatewayProxyEnvironment('SOCKS 127.0.0.1:1080',{}),{});});
+test('existing explicit proxy configuration is preserved',()=>{assert.deepEqual(gatewayProxyEnvironment('PROXY 127.0.0.1:1082',{HTTPS_PROXY:'http://proxy.example:8080'}),{NODE_USE_ENV_PROXY:'1'});});

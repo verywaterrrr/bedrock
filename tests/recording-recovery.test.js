@@ -1,0 +1,2 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {assertRecoveryAllowed} from '../web/recording-recovery.js';
+test('active and paused capture cannot finalize via recovery',()=>{assert.throws(()=>assertRecoveryAllowed('current',{id:'current',state:'recording'}),/Stop/);assert.throws(()=>assertRecoveryAllowed('current',{id:'current',state:'paused'}),/Stop/);assert.doesNotThrow(()=>assertRecoveryAllowed('prior',{id:'current',state:'recording'}));assert.doesNotThrow(()=>assertRecoveryAllowed('current',null));});

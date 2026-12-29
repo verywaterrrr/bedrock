@@ -1,0 +1,2 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {guideSteps,guideStep} from '../web/beginner-guide.js';
+test('beginner guide covers setup in order and highlights real controls',()=>{assert.deepEqual(guideSteps.map(s=>s.id),['backup','consent','canvas','courses','sync','save','email','chat']);for(const s of guideSteps){assert.ok(s.target);assert.ok(s.title);assert.ok(s.text);}assert.match(guideStep('email').text,/Outlook.*OAuth/i);assert.match(guideStep('chat').text,/account/i);assert.equal(guideStep('missing'),undefined);});

@@ -1,0 +1,6 @@
+import {mkdtempPortable} from './temp-dir.js';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,mkdir,writeFile,readFile} from 'node:fs/promises';import {Workspace} from '../src/workspace.js';import {summarizeRecording} from '../src/recording-summary.js';
+test('long transcript summaries preserve all source sections and repair empty output with a new file',async()=>{
+ const d=await mkdtempPortable('bedrock-summary-');await mkdir(d+'/root/recordings',{recursive:true});const w=new Workspace({root:d+'/root',data:d+'/data'});
+ try{const text=Array.from({length:3000},(_,n)=>`[00:${n}] fact ${n}: learning evidence.`).join('\n');await writeFile(d+'/root/recordings/transcript.md',text);await writeFile(d+'/root/recordings/summary.md','');const calls=[],bridge={ask:async text=>{calls.push(text);return {text:'## Main points\nTimestamped evidence.'};}};const output=await summarizeRecording(w,bridge,{folder:'recordings',transcriptPath:'recordings/transcript.md'});assert.ok(calls.length>2);assert.ok(calls.some(s=>s.includes('fact 2999:')));assert.match(output,/summary-recovered/);assert.equal(await readFile(d+'/root/recordings/summary.md','utf8'),'');assert.match(await readFile(await w.resolve(output),'utf8'),/Main points/);assert.equal(await readFile(d+'/root/recordings/transcript.md','utf8'),text);}finally{w.close();}
+});

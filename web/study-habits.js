@@ -1,0 +1,43 @@
+import {api,esc,heading,button,toast} from './dom.js';
+let working=false,changed=false,unsaved=null;
+export const hasRevisionEdits=()=>working||changed;
+const goals={'daily-habit':'Build a daily revision habit','long-term-recall':'Remember concepts over time',understanding:'Understand difficult topics','exam-preparation':'Prepare for exams'};
+const methods={reading:'Reread slides or notes',notes:'Write summaries',flashcards:'Use flashcards',practice:'Do practice questions',recall:'Recall without looking'};
+const frequencies={rarely:'Mostly before assessments',weekly:'About once a week','several-times':'Several times a week',daily:'Every day'};
+const checks=(name,options,selected=[])=>Object.entries(options).map(([value,label])=>`<label class="habit-choice"><input type="checkbox" name="${name}" value="${esc(value)}" ${selected.includes(value)?'checked':''}>${esc(label)}</label>`).join('');
+const options=(items,value)=>Object.entries(items).map(([id,label])=>`<option value="${esc(id)}" ${id===value?'selected':''}>${esc(label)}</option>`).join('');
+const today=timeZone=>new Intl.DateTimeFormat('en-CA',{timeZone}).format(new Date());
+export async function studyHabitsHTML(){
+ const [state,files,boot]=await Promise.all([api('study-habits'),api('files'),api('bootstrap')]);const timeZone=boot.canvas?.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',todayKey=today(timeZone),s=unsaved||state.survey||{},draft=state.draft;
+ const sources=files.filter(f=>/^STUDIES\/[^/]+\//.test(f.path)&&['pdf','pptx','docx','md','txt'].includes(f.ext));const courses=[...new Set(sources.map(f=>f.course))].sort();
+ return heading('Study habits and goals','A short survey to shape what you revise and when.',`<a class="button" href="#calendar">Open calendar</a>`)+`
+ <div class="habits-layout"><section class="habits-survey"><details ${!state.survey||changed?'open':''} id="habitSurvey"><summary>${state.survey?'Retake survey':'Set up your revision plan'}</summary>
+ <p class="subtitle">Retake this whenever your routine or goals change. Answers are saved on this device. Generating a plan sends your answers and selected course material previews to the configured AI service.</p>
+ <form id="habitsForm"><label class="formlabel">How often do you revise?<select name="frequency" required><option value="">Choose your current routine</option>${options(frequencies,s.frequency)}</select></label>
+ <fieldset><legend>How do you usually revise?</legend>${checks('methods',methods,s.methods)}</fieldset>
+ <fieldset><legend>What would you like to improve?</legend>${checks('goals',goals,s.goals)}</fieldset>
+ <fieldset><legend>Which days can you revise?</legend><div class="habit-days">${checks('days',{0:'Sun',1:'Mon',2:'Tue',3:'Wed',4:'Thu',5:'Fri',6:'Sat'},(s.days||[]).map(String))}</div></fieldset>
+ <div class="habit-times"><label class="formlabel">Available from · ${esc(timeZone)}<input name="startTime" type="time" value="${esc(s.startTime||'19:00')}" required></label><label class="formlabel">Until · ${esc(timeZone)}<input name="endTime" type="time" value="${esc(s.endTime||'20:00')}" required></label></div>
+ <label class="formlabel">Minutes per session<input name="sessionMinutes" type="number" min="10" max="60" step="5" value="${s.sessionMinutes||20}" required></label>
+ <fieldset><legend>Which courses should the plan cover?</legend>${checks('courses',Object.fromEntries(courses.map(c=>[c,c])),s.courses)}</fieldset>
+ <p class="file-meta">AI finds relevant slides, notes and practice materials from these courses automatically. You can see its choices in the plan preview.</p>
+ <label class="formlabel">Plan starts · ${esc(timeZone)}<input name="startDate" type="date" min="${todayKey}" value="${esc(s.startDate||todayKey)}" required></label>
+ <p class="file-meta">Plans cover 14 days, with at most one session each day. Classes, deadlines and other calendar events are kept in place.</p>
+ <div class="toolbar">${button('Save answers','type="submit" data-save-only')}${button('Save & preview plan','type="submit"',true)}</div><p id="habitProgress" role="status" aria-live="polite"></p></form></details>
+ ${state.survey?`<p class="file-meta">Current routine: ${esc(frequencies[s.frequency])}<br>Goals: ${s.goals.map(g=>esc(goals[g])).join(' · ')}<br>${s.sessionMinutes} minutes per session · ${esc(s.startTime)}–${esc(s.endTime)} ${esc(timeZone)}</p><div class="toolbar">${button('Generate fresh preview','data-habit-generate')}</div>`:''}</section>
+ <section class="habit-plan" aria-label="Revision plan"><h2>${draft?'Review your proposed plan':'Your revision plan'}</h2>${draft?`<p>${esc(draft.summary)}</p><p class="file-meta">${esc(draft.startDate)} to ${esc(draft.endDate)} · ${esc(timeZone)}</p>${draft.sources?`<details class="habit-selected-sources"><summary>Materials chosen by AI · ${draft.sources.length}</summary><p class="file-meta">${esc(draft.sourceReason)}</p>${draft.sources.map(f=>`<p><button data-open="${esc(f.path)}" class="habit-source">${esc(f.path)}</button></p>`).join('')}</details>`:''}${draft.sessions.map(e=>`<article class="habit-session"><p class="file-meta">${esc(e.start.replace('T',' '))}–${esc(e.end.slice(11))} ${esc(timeZone)} · ${esc(e.course)}</p><h3>${esc(e.title)}</h3><p>${esc(e.activity)}</p><p class="file-meta">${esc(e.reason)}</p><button data-open="${esc(e.path)}" class="habit-source">${esc(e.path)}</button></article>`).join('')}${draft.warnings.map(w=>`<p class="subtitle">${esc(w)}</p>`).join('')}<p class="file-meta">Apply replaces upcoming, unedited Bedrock revision sessions from the plan start date. Your other events stay in place.</p>${button('Apply to calendar',`data-habit-apply="${esc(draft.id)}"`,true)}`:state.lastChange&&!state.lastChange.undone?`<p>${state.lastChange.added.length} sessions added to your calendar. You can edit each session there, or retake the survey to update your plan.</p>`:'<p class="subtitle">Complete the survey to preview a plan with specific topics, activities and review times. Nothing is added until you apply it.</p>'}
+ ${state.lastChange&&!state.lastChange.undone?`<div class="toolbar">${button('Undo last plan change','data-habit-undo')}</div>`:''}<p id="planProgress" role="status" aria-live="polite"></p></section></div>`;
+}
+export function setupStudyHabits(refresh){
+ async function run(task,message){if(working)return;working=true;const root=document.querySelector('.habits-layout');root?.querySelectorAll('button,input,select').forEach(e=>e.disabled=true);const progress=document.getElementById('habitProgress')||document.getElementById('planProgress');if(progress)progress.textContent=message;
+  try{await task();changed=false;working=false;await refresh();}catch(e){toast(e.message);if(progress)progress.textContent=e.message;}finally{working=false;root?.querySelectorAll('button,input,select').forEach(e=>e.disabled=false);}
+ }
+ document.addEventListener('input',e=>{const form=e.target.closest('#habitsForm');if(!form)return;changed=true;const f=new FormData(form);unsaved={...Object.fromEntries(f),methods:f.getAll('methods'),goals:f.getAll('goals'),days:f.getAll('days').map(Number),courses:f.getAll('courses')};});
+ document.addEventListener('submit',e=>{if(e.target.id!=='habitsForm')return;e.preventDefault();const f=new FormData(e.target),saveOnly=e.submitter?.hasAttribute('data-save-only');run(async()=>{await api('study-habits',{frequency:f.get('frequency'),methods:f.getAll('methods'),goals:f.getAll('goals'),days:f.getAll('days').map(Number),startTime:f.get('startTime'),endTime:f.get('endTime'),sessionMinutes:Number(f.get('sessionMinutes')),courses:f.getAll('courses'),files:f.getAll('files')});changed=false;unsaved=null;if(!saveOnly)await api('revision-plan-generate',{startDate:f.get('startDate')});toast(saveOnly?'Survey saved':'Plan ready to review');},saveOnly?'Saving answers…':'Preparing your plan… This may take a minute.');});
+ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(changed&&(d.habitApply||d.habitUndo!==undefined)){toast('Save your survey changes first.');return;}
+  if(d.habitGenerate!==undefined){if(changed){toast('Save your survey changes first.');return;}run(async()=>{const boot=await api('bootstrap');return api('revision-plan-generate',{startDate:today(boot.canvas?.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC')});},'Preparing your plan…');}
+  if(d.habitApply)run(async()=>{await api('revision-plan-apply',{id:d.habitApply});toast('Revision plan added to your calendar');},'Updating calendar…');
+  if(d.habitUndo!==undefined)run(async()=>{await api('revision-plan-undo',{});toast('Last plan change undone');},'Restoring previous sessions…');
+ });
+}

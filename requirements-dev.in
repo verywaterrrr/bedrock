@@ -1,0 +1,3 @@
+-r requirements-runtime.in
+charset-normalizer==3.5.2
+reportlab==4.4.9

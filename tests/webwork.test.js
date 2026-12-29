@@ -1,0 +1,11 @@
+import {mkdtempPortable} from './temp-dir.js';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,mkdir} from 'node:fs/promises';import {Workspace} from '../src/workspace.js';
+let m;try{m=await import('../src/webwork.js');}catch{}
+const html='<pre>WeBWorK Assignment Due Date Schedule\nAs of 2026-10-12 21:30\n2026_FALL_MATH1013\tHomework-4\tnow open, due\t2026-10-16 23:00\n2026_FALL_MATH1013\tHomework-5\tnow open, due\t2026-10-23 23:00\n2026_FALL_MATH1014\tHomework-6\tnow open, due\t2026-10-18 23:59</pre>';
+test('WeBWorK parses verified dates in HKT and imports only the chosen course without duplicates',async()=>{
+ assert.equal(typeof m?.syncWebwork,'function');const dir=await mkdtempPortable('bedrock-webwork-');await mkdir(dir+'/root');const w=new Workspace({root:dir+'/root',data:dir+'/data'});w.put('settings','canvas',{timezone:'Asia/Hong_Kong'});
+ try{const get=async()=>new Response(html,{status:200});await m.syncWebwork(w,{courses:['2026_FALL_MATH1013'],fetcher:get,now:new Date('2026-10-13T04:00:00Z')});await m.syncWebwork(w,{courses:['2026_FALL_MATH1013'],fetcher:get,now:new Date('2026-10-13T04:00:00Z')});assert.equal(w.events().length,2);assert.deepEqual(w.events().map(e=>e.start),['2026-10-16T23:00','2026-10-23T23:00']);assert.ok(w.events().every(e=>e.kind==='deadline'&&e.course==='MATH1013'));await m.syncWebwork(w,{courses:['2026_FALL_MATH1013'],fetcher:async()=>new Response(html.replace('2026-10-16 23:00','2026-10-17 23:59')),now:new Date('2026-10-13T04:00:00Z')});assert.equal(w.events().length,2);assert.deepEqual(w.events()[0].history,['2026-10-16T23:00']);const before=w.events();await assert.rejects(m.syncWebwork(w,{courses:['2026_FALL_MATH1013'],fetcher:async()=>new Response('<html>Sign in</html>'),now:new Date('2026-10-13T04:00:00Z')}));assert.deepEqual(w.events(),before);}finally{w.close();}
+});
+test('invalid and stale WeBWorK schedules cannot silently replace deadlines',()=>{
+ assert.equal(typeof m?.parseWebworkSchedule,'function');assert.throws(()=>m.parseWebworkSchedule(html.replace('2026-10-16','2026-02-31'),new Date('2026-10-13T04:00:00Z')),/date/i);assert.throws(()=>m.parseWebworkSchedule(html,new Date('2026-11-01T04:00:00Z')),/stale/i);
+});

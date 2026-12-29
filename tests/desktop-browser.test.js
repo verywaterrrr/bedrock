@@ -1,0 +1,15 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+let mod;try{mod=await import('../src/desktop-browser.cjs');}catch{}
+test('remote browsing allows HTTPS only and never trusts remote IPC senders',()=>{assert.equal(typeof mod?.safeRemoteURL,'function');assert.equal(mod.safeRemoteURL('https://canvas.ust.hk/courses/1'),true);for(const url of ['file:///etc/passwd','javascript:alert(1)','http://127.0.0.1:8765/api/create','https://user:pass@canvas.ust.hk/'])assert.equal(mod.safeRemoteURL(url),false);assert.equal(mod.isTrustedSender('http://127.0.0.1:8765/', 'http://127.0.0.1:8765'),true);assert.equal(mod.isTrustedSender('https://canvas.ust.hk','http://127.0.0.1:8765'),false);});
+
+import {EventEmitter} from 'node:events';
+class TestContents extends EventEmitter{constructor(){super();this.url='';this.loads=0;this.navigationHistory={canGoBack:()=>false,canGoForward:()=>false};}setWindowOpenHandler(handler){this.popup=handler;}getURL(){return this.url;}getTitle(){return this.url;}isLoading(){return false;}async loadURL(url){this.url=url;this.loads++;}close(){this.closed=true;}}
+class TestView{constructor(options){this.options=options;this.webContents=new TestContents();}setBounds(bounds){this.bounds=bounds;}}
+test('course tabs keep independent pages and navigation when switching within the same Canvas session',async()=>{
+ const messages=[],children=new Set();const window={isDestroyed:()=>false,getContentSize:()=>[1000,800],webContents:{send:(...args)=>messages.push(args)},contentView:{addChildView:v=>children.add(v),removeChildView:v=>children.delete(v)}};
+ const browser=mod.createPortalBrowser({window,WebContentsView:TestView});browser.bounds({x:100,y:100,width:600,height:500});
+ const first={id:'a',portal:'canvas',url:'https://canvas.ust.hk/courses/1'},second={id:'b',portal:'canvas',url:'https://canvas.ust.hk/courses/2'};
+ await browser.open(first);const a=[...children][0];a.webContents.url+='\/assignments';await browser.open(second);assert.equal(children.size,2);await browser.open(first);assert.equal(a.webContents.loads,1);assert.match(a.webContents.url,/assignments$/);assert.equal(a.bounds.width,600);assert.equal(messages.at(-1)[1].key,'a');
+ browser.closeTab('a');assert.equal(children.size,1);assert.equal(a.webContents.closed,true);browser.close();assert.equal(children.size,0);
+});
+test('an updated course destination reloads an existing portal rather than retaining the old landing URL',async()=>{const children=new Set(),window={isDestroyed:()=>false,getContentSize:()=>[1000,800],webContents:{send:()=>{}},contentView:{addChildView:v=>children.add(v),removeChildView:v=>children.delete(v)}};const browser=mod.createPortalBrowser({window,WebContentsView:TestView});await browser.open({id:'webwork',portal:'webwork',url:'https://webwork.math.ust.hk/webwork2'});await browser.open({id:'webwork',portal:'webwork',url:'https://webwork.math.ust.hk/webwork2/2026_FALL_MATH1013'});assert.equal(children.size,1);assert.equal([...children][0].webContents.getURL(),'https://webwork.math.ust.hk/webwork2/2026_FALL_MATH1013');browser.close();});

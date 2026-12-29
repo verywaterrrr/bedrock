@@ -1,0 +1,2 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+test('worksheet merged cells span without rendering covered cells twice',async()=>{const {mergedCells}=await import('../web/spreadsheet-grid.js');const result=mergedCells(['A1:C2','B4:D4'],4,4);assert.deepEqual(result.anchors.get('0:0'),{rowspan:2,colspan:3});assert.equal(result.covered.has('1:2'),true);assert.equal(result.covered.has('2:2'),false);assert.deepEqual(result.anchors.get('3:1'),{rowspan:1,colspan:3});});

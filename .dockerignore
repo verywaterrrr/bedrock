@@ -1,0 +1,6 @@
+**
+!gateway/
+gateway/*
+!gateway/package.json
+!gateway/server.js
+!gateway/Dockerfile

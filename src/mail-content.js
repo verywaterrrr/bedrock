@@ -1,0 +1,10 @@
+export function mailRows(data){const rows=data.messages||data.value||data.results||data.emails;if(!Array.isArray(rows))throw Error('Unrecognized mail connector response format');return rows;}
+const normal=s=>String(s||'').replace(/\s+/g,' ').trim();
+export function mailText(message){const body=String(message.body?.content||message.body||message.bodyPreview||'');const links=[...body.matchAll(/href=[\"'](https?:[^\"']+)[\"']/gi)].map(m=>{try{const u=new URL(m[1].replace(/&amp;/g,'&'));return u.origin+u.pathname;}catch{return '';}}).filter(Boolean);return normal((message.subject||'')+'\n'+String(message.body?.content||message.body||message.bodyPreview||'').replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>')+(links.length?'\nSource links: '+links.join(' '):''));}
+function localDate(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d)?$/.test(value))return null;const date=value.slice(0,10);if(!Number.isFinite(Date.parse(date))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)return null;return value;}
+export function validateCandidate(candidate,source){
+ if(typeof candidate.title!=='string'||!candidate.title.trim()||typeof candidate.evidence!=='string'||!normal(candidate.evidence)||!normal(source).includes(normal(candidate.evidence)))throw Error('Email suggestion needs an exact source evidence quote');
+ const start=localDate(candidate.start),end=localDate(candidate.end);
+ return {title:candidate.title.trim().slice(0,500),start,end:end&&start&&end>start?end:null,allDay:!!start&&start.length===10,location:String(candidate.location||'').slice(0,500),evidence:candidate.evidence.slice(0,2000),missingFields:start?[]:['date/time']};
+}
+export function canvasDuplicate(w,candidate,source){return w.events().find(e=>e.kind==='deadline'&&e.start.slice(0,10)===candidate.start?.slice(0,10)&&((e.source&&source.includes(e.source))||(normal(e.title).toLowerCase()===normal(candidate.title).toLowerCase()&&e.course&&source.toLowerCase().includes(e.course.toLowerCase()))));}

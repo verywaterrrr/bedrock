@@ -1,0 +1,7 @@
+import {Readable,Transform} from 'node:stream';import {pipeline} from 'node:stream/promises';import {createWriteStream} from 'node:fs';
+export async function downloadCanvasFile({url,base,headers,target,hash,signal,allowLocal=false,idleMs=60000}){
+ const controller=new AbortController();let timer;const touch=()=>{clearTimeout(timer);timer=setTimeout(()=>controller.abort(Error('Canvas download stalled; retry sync to resume saved files.')),idleMs);};const combined=signal?AbortSignal.any([signal,controller.signal]):controller.signal;let current=new URL(url,base),response;
+ try{touch();for(let redirects=0;redirects<=10;redirects++){if(!allowLocal&&current.protocol!=='https:')throw Error('Canvas download requires HTTPS');response=await fetch(current,{headers:current.origin===new URL(base).origin?headers:{},redirect:'manual',signal:combined});touch();if(![301,302,303,307,308].includes(response.status))break;const location=response.headers.get('location');await response.body?.cancel();if(!location||redirects===10)throw Error('Canvas download redirect failed');current=new URL(location,current);}
+ if(!response.ok)throw Error('Download failed '+response.status);if(!response.body)throw Error('Canvas download returned no file');let size=0;const meter=new Transform({transform(chunk,encoding,done){touch();size+=chunk.length;hash.update(chunk);done(null,chunk);}});await pipeline(Readable.fromWeb(response.body),meter,createWriteStream(target,{flags:'wx'}),{signal:combined});return size;
+ }finally{clearTimeout(timer);}
+}

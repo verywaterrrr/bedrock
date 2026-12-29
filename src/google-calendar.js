@@ -1,0 +1,19 @@
+import {addLocalDays,deviceTimeZone,localDateTimeKey,localDateTimeToInstant} from './zoned-time.js';
+function unpack(response){if(response?.isError)throw Error(response.content?.find(c=>c.type==='text')?.text||'Google Calendar connection failed');if(response?.structuredContent)return response.structuredContent;if(response?.content){const text=response.content.filter(c=>c.type==='text').map(c=>c.text).join('\n');try{return JSON.parse(text);}catch{throw Error('Google Calendar returned an unreadable response');}}return response;}
+export class GoogleCalendarSync{
+ constructor(w,call){this.w=w;this.call=call;this.running=null;}
+ refresh(range){if(this.running)return this.running;this.running=this.#refresh(range).finally(()=>this.running=null);return this.running;}
+ async #refresh({start,end}){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end)||end<start)throw Error('Choose a valid calendar range');
+  const timezone=this.w.get('settings','canvas')?.timezone||deviceTimeZone(),timeMin=new Date(localDateTimeToInstant(start+'T00:00',timezone)).toISOString(),timeMax=new Date(localDateTimeToInstant(addLocalDays(end,1)+'T00:00',timezone)).toISOString();
+  const old=this.w.get('googleCalendar','status'),started=new Date().toISOString();this.w.put('googleCalendar','status',{status:'running',started,lastSucceeded:old?.lastSucceeded});
+  try{
+   const calendars=[];let token,pages=0;
+   do{const result=unpack(await this.call('google_calendar.list_calendars',{max_results:250,...(token?{next_page_token:token}:{})}));if(!Array.isArray(result?.calendars))throw Error('Google Calendar response is missing calendars');calendars.push(...result.calendars.filter(c=>c.id));token=result.next_page_token;if(++pages>100)throw Error('Google Calendar returned too many calendar pages');}while(token);
+   const groups=await Promise.all(calendars.map(async calendar=>{let token,pages=0,events=[];do{const args={calendar_id:calendar.primary?'primary':calendar.id,time_min:timeMin,time_max:timeMax,max_results:250,timezone_str:timezone,...(token?{next_page_token:token}:{})};const result=unpack(await this.call('google_calendar.search_events',args));if(!Array.isArray(result?.events))throw Error('Google Calendar response is missing events');events.push(...result.events);token=result.next_page_token;if(++pages>100)throw Error('Google Calendar returned too many event pages');}while(token);return {calendar,events};}));
+   const mapped=groups.flatMap(({calendar,events})=>events.filter(e=>e.id&&e.status!=='cancelled'&&(typeof e.start==='string'||e.start?.dateTime||e.start?.date)).map(e=>{const date=typeof e.start==='string'?e.start:e.start.dateTime||e.start.date,endDate=typeof e.end==='string'?e.end:e.end?.dateTime||e.end?.date,allDay=/^\d{4}-\d{2}-\d{2}$/.test(date);return {id:'google:'+(calendar.primary?'primary':encodeURIComponent(calendar.id))+':'+e.id,title:e.summary||'(Untitled event)',start:allDay?date:localDateTimeKey(date,timezone),...(endDate?{end:allDay?endDate:localDateTimeKey(endDate,timezone)}:{}),allDay,kind:'event',sourceType:'google',calendarName:calendar.summary||'Google Calendar',source:e.url||e.htmlLink||e.html_link||'',location:e.location||'',checked:started};}));
+   const ids=new Set(mapped.map(e=>e.id));for(const oldEvent of this.w.records('googleEvent'))if(oldEvent.start.slice(0,10)>=start&&oldEvent.start.slice(0,10)<=end&&!ids.has(oldEvent.id))this.w.remove('googleEvent',oldEvent.id);for(const event of mapped)this.w.put('googleEvent',event.id,event);
+   const status={status:'succeeded',completed:new Date().toISOString(),lastSucceeded:new Date().toISOString(),count:mapped.length,calendars:calendars.length,start,end};this.w.put('googleCalendar','status',status);return status;
+  }catch(error){this.w.put('googleCalendar','status',{status:'failed',error:error.message,completed:new Date().toISOString(),lastSucceeded:old?.lastSucceeded});throw error;}
+ }
+}
