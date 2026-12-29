@@ -12,7 +12,7 @@ The standalone default is `~/Documents/Bedrock Study Workspace`. Override with `
 
 ![Desktop AI connection dialog](providers.png)
 
-Choose **Set up AI** in Chat. Saving restarts the local service, so finish active jobs first. Choose **Local workspace only** to remove saved credentials. A saved configuration does not verify the credentials. Try a short question with no attachments first.
+Choose **Set up AI** in Chat. Saving restarts the local service, so finish active jobs first. Choose **Local workspace only** to remove saved credentials. Before saving, use **Check Codex login** to check local sign-in or **Test connection** to send a single “Reply with OK.” prompt to the selected API. The API test uses the entered credentials and model, may incur a charge and runs independently of workspace sharing. It sends no files or chat history and does not save the connection. A successful test confirms a text reply, not structured lesson support.
 
 - **Codex CLI** — Install with `npm install -g @openai/codex`, run `codex login` and check `codex login status`. Start Bedrock from the same terminal. The model is optional. Set `BEDROCK_CODEX_BIN` to the native executable if it is outside PATH or Windows only finds a command wrapper. Use a recent CLI supporting `exec --ephemeral --ignore-user-config`. Bedrock passes text through stdin in a temporary directory with read-only sandboxing, shell tools and web search disabled. The CLI uses its own login and sends prompts to its service.
 - **DeepSeek** — Enter your own key and a model such as `deepseek-flash`. The client uses [DeepSeek Chat Completions](https://api-docs.deepseek.com/).

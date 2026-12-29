@@ -21,16 +21,38 @@ export async function configureAI(){
  <label class="formlabel">Model ID<input name="model" placeholder="Model ID from your provider"></label>
  <label class="formlabel">API key<input type="password" name="key" autocomplete="new-password"></label>
  <p class="subtitle">Only use an endpoint you trust. Bedrock stores this connection using your operating system’s secure storage. Saving replaces the previous connection and restarts the local service. Finish active jobs first.</p>
- <div class="modal-actions"><button type="button" data-close>Cancel</button><button type="submit" class="primary">Save connection</button></div></form>`,async form=>{
+ <p class="subtitle" id="checkHint"></p>
+ <p role="status" id="checkResult" aria-live="polite"></p>
+ <div class="modal-actions"><button type="button" id="checkProvider">Test connection</button><button type="button" data-close>Cancel</button><button type="submit" class="primary">Save connection</button></div></form>`,async form=>{
     await window.bedrockAI.configure(Object.fromEntries(form));
     await refreshProvider();
     toast('Connection saved. Review AI sharing in Workspace settings before sending.');
  });
  const form=document.getElementById('aiConnection');
  const {provider,url,model,key}=form.elements;
+ const check=form.querySelector('#checkProvider');
+ const result=form.querySelector('#checkResult');
+ const save=form.querySelector('[type=submit]');
+ let revision=0;
+ form.addEventListener('input',()=>{revision++;result.textContent='';});
+ check.onclick=async()=>{
+   if(!form.reportValidity())return;
+   const version=revision;
+   check.disabled=save.disabled=true;
+   result.textContent='Checking…';
+   try{
+     const message=await window.bedrockAI.check(Object.fromEntries(new FormData(form)));
+     if(version===revision)result.textContent=message;
+   }catch(error){
+     if(version===revision)result.textContent=error.message.replace(/^Error invoking remote method .*?: Error: /,'');
+   }finally{check.disabled=save.disabled=false;}
+ };
  provider.value=current.provider;
  function render(){
    const id=provider.value;
+   check.hidden=id==='off';
+   check.textContent=id==='codex'?'Check Codex login':'Test connection';
+   form.querySelector('#checkHint').textContent=id==='off'?'':id==='codex'?'Checks the local CLI login without sending a prompt.':'Testing sends only “Reply with OK.” as a new prompt. Your provider may charge for it. No workspace content is included.';
    const hints={
     off:'Remove saved credentials and keep working with local files.',
     codex:'Install Codex CLI and run codex login first. Leave the model blank for the CLI default.',

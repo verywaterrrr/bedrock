@@ -6,6 +6,12 @@ const releaseConfig=require('./release-config.cjs').loadReleaseConfig({filePath:
 let window,child,loginWindow,workspaceRoot;const base=serviceURL();const locked=app.requestSingleInstanceLock();if(!locked)app.quit();else{
 const store=require('./ai-storage.cjs').providerStore(app.getPath('userData'),safeStorage);
 const externalAI=!!(gatewayURL||process.env.BEDROCK_AI_PROVIDER||process.env.BEDROCK_DIFY_KEY);
+ipcMain.handle('ai:check',async(event,input)=>{
+ senderContext(event);
+ if(externalAI)throw Error('AI is managed by startup settings.');
+ const {checkProvider}=await import('./check-provider.js');
+ return checkProvider(input);
+});
 ipcMain.handle('ai:configure',async(event,input)=>{
  senderContext(event);
  if(externalAI)throw Error('AI is managed by startup settings.');

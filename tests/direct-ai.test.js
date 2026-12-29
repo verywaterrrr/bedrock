@@ -93,3 +93,20 @@ test('a fresh calendar can add, edit and remove weekly classes',()=>{
  assert.throws(()=>scheduleEntries([{...course,weekdays:[]}],[]));
  assert.throws(()=>scheduleEntries([{...course,endTime:'07:00'}],[]));
 });
+
+test('provider check sends a standalone prompt and keeps remote error content private',async t=>{
+ const {checkProvider}=await import('../src/check-provider.js');
+ let received;
+ const server=createServer(async(req,res)=>{
+   let body='';for await(const chunk of req)body+=chunk;
+   received=JSON.parse(body);
+   if(received.model==='denied'){res.writeHead(401);res.end('private provider detail');return;}
+   res.end(JSON.stringify({choices:[{message:{content:'OK'}}]}));
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ t.after(()=>server.close());
+ const input={provider:'compatible',model:'fixture',url:'http://127.0.0.1:'+server.address().port+'/v1'};
+ assert.match(await checkProvider(input),/Received a reply/);
+ assert.deepEqual(received.messages,[{role:'user',content:'Reply with OK.'}]);
+ await assert.rejects(checkProvider({...input,model:'denied'}),e=>e.message.startsWith('Access denied')&&!e.message.includes('private'));
+});
